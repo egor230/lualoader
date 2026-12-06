@@ -400,3 +400,46 @@ WINEPREFIX=/home/egor/PortProton/data/prefixes/DEFAULT wine "gta-vc.exe" -skipin
 ---
 
 *Отчёт составлен по результатам реальных запусков и проверок в Wine 11.22. Все команды и их вывод приведены в том виде, в каком они выполнялись.*
+
+---
+
+## 8. ДОПОЛНЕНО 06.12.2026: после обновления Wine 11.22 → 11.23 игра не запускалась
+
+**Симптом:** `gta-vc.sh` / оконный скрипт не открывают окно; ASI-загрузчик
+(`ddraw.dll` в корне игры, «FAST LOADER ASI») показывает «Не удалось загрузить ddraw.dll!».
+В `lualoader/log.txt` новых строк нет — до загрузки `.asi` дело не доходит.
+
+**Причина:** после обновления Wine в префиксе `~/.wine` (= `PortProton/.../DEFAULT`)
+остались символьные ссылки на удалённую папку `/opt/wine-11.22`:
+
+```
+drive_c/windows/system32/ddraw.dll   -> /opt/wine-11.22/lib/wine/x86_64-windows/ddraw.dll
+drive_c/windows/syswow64/ddraw.dll   -> /opt/wine-11.22/lib/wine/i386-windows/ddraw.dll
+и ещё d3d10.dll, d3d10_1.dll в обоих каталогах (всего 6 битых ссылок)
+```
+
+`LoadLibraryA("C:\\windows\\system32\\ddraw.dll")` возвращал ошибку 126 (модуль не найден),
+и прокси-загрузчик завершал игру через `ExitProcess(0)`.
+
+**Как проверить:**
+
+```bash
+find ~/.wine -xtype l          # битые символьные ссылки
+```
+
+и тестовой программой под wine: `LoadLibraryA("C:\\windows\\system32\\ddraw.dll")`
+(до лечения `h=0 err=126`, после `h=... err=0`).
+
+**Лечение:**
+
+```bash
+find ~/.wine -xtype l -delete
+wineboot -u
+```
+
+`wineboot -u` пересоздаёт DLL текущей версии Wine. Если сразу после первой команды остаются
+битые ссылки и `wineboot` пишет `create_dest_file ... (error=80)` — значит ссылки ещё не
+удалены; удалить и повторить.
+
+**Вывод:** после каждого обновления Wine проверять `find ~/.wine -xtype l`; не удалять
+`/opt/wine-<старая версия>` до обновления префикса.

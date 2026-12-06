@@ -312,6 +312,9 @@ int availablemodel(lua_State* L);// проверка на загруженнос
 int releasemodel(lua_State* L);// удалить модель из памяти.
 
 int keypress(lua_State* L);// проверка на нажатия клавиши.
+int numlock_state(lua_State* L);// состояние NumLock: true = включён (нумпад работает как цифры).
+int numpad_held(lua_State* L);// физическая клавиша нумпада (0..9) удерживается? Отличает нумпад от стрелок.
+int numpad_available(lua_State* L);// доступно ли различение нумпада и стрелок (хук клавиатуры поставлен).
 int lockstatus(lua_State* L);// статус двери авто.
 int stop_car_radio(lua_State* L);   // выключить играющее радио (DMAudio.SetRadioInCar, 9=OFF)
 int givemoney(lua_State* L);// дать денег.

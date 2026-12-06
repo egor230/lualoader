@@ -31,6 +31,7 @@ static inline bool ma_arg_bool(lua_State* L, int idx) {
 #include <vector>
 #include "compat/diag.h"// ma_diag::model_event — состояние модели в журнале сторожа (compat/diag.cpp)
 #include "compat/ma_tasks.h"
+#include "compat/ma_numpad.h"// физический нумпад отдельно от стрелок (WH_KEYBOARD_LL)
 
 // (21.11) определена ниже (COMMUNITY ADDRESSES) — объявление для plane_goto_coords.
 static void ma_w8(unsigned int a, unsigned char v);// (23.10) кооперативный планировщик: задачи на игровом потоке, НЕ detached-потоки
@@ -1441,6 +1442,32 @@ int keypress(lua_State* L) {// проверка нажатия клавиши. �
 	lua_pushboolean(L, false);
 	return 1;
 };
+
+int numlock_state(lua_State* L) {// состояние NumLock: true = включён.
+	// ma_resolve_key при ВЫКЛЮЧЕННОМ NumLock переводит VK_NUMPAD1..9 в стрелки
+	// (NUMPAD4 -> LEFT, NUMPAD2 -> DOWN ...). Поэтому скрипты, которым нужны
+	// настоящие цифры нумпада, должны сначала проверить это состояние.
+	// toggled[] заполняет ma_keys_poll (GetAsyncKeyState & 0x0001).
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	lua_pushboolean(L, ma_keys().toggled[VK_NUMLOCK] != 0);
+	return 1;
+}
+
+int numpad_held(lua_State* L) {// физическая клавиша нумпада (0..9) удерживается?
+	// Под Wine нумпад и стрелки приходят одними VK, но WH_KEYBOARD_LL различает
+	// их по LLKHF_EXTENDED (compat/ma_numpad.cpp). Скрипт может спросить
+	// физическое состояние нумпада, не завися от NumLock.
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	int d = (LUA_TNUMBER == lua_type(L, 1)) ? (int)lua_tointeger(L, 1) : -1;
+	lua_pushboolean(L, ma_numpad_held(d));
+	return 1;
+}
+
+int numpad_available(lua_State* L) {// хук клавиатуры поставлен (нумпад отличим от стрелок)?
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	lua_pushboolean(L, ma_numpad_available());
+	return 1;
+}
 
 int lockstatus(lua_State* L) {// статус двери авто.
 	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);// ОБЩИЙ мьютекс всех API (25.10, финал-6): wait/yield его НЕ берут — они паркуются изнутри.

@@ -117,28 +117,11 @@ function water_bridge_step()
   end
 
 end
--- «Коробка передач»: сначала проверка «игрок в машине», затем параметры.
-local function gear(num, spd, acc)
-  local inCar, car = incar(player)
-  if not inCar or car == nil then
-    printmessage("not in car", 1500, 1)
-    return
-  end
-  local okSpd = set_car_max_speed_cfg(car, spd)
-  local okAcc = set_car_acceleration_cfg(car, acc)
-  log_line(string.format("GEAR %d: speed=%d accel=%d, set=%s/%s",
-                         num, spd, acc, tostring(okSpd), tostring(okAcc)))
-  printmessage("GEAR " .. tostring(num) .. ": " .. tostring(spd)
-               .. " km/h / " .. tostring(acc) .. " accel", 2000, 1)
-  wait(250)  -- чтобы не срабатывало многократно
-end
-
 function main()
-
 i=1
 while true do wait()
  player = findplayer()-- получить игрока
- water_bridge_step()  -- плот под байком (каждый кадр, без newthread)
+ -- water_bridge_step()  -- плот под байком (каждый кадр, без newthread)
  if Keypress("VK_L")
  then x,y,z = getpedcoordes(player)
  x = tonumber(string.format("%.1f", x))
@@ -154,10 +137,6 @@ while true do wait()
  i=i+1
  end
 
- if Keypress("VK_NUMPAD1") then gear(1, 20, 10) end
- if Keypress("VK_NUMPAD2") then gear(2, 40, 20) end
- if Keypress("VK_NUMPAD3") then gear(3, 60, 30) end
- if Keypress("VK_NUMPAD4") then gear(4, 80, 40) end
   if Keypress("VK_B")
   then
   -- Тест новых API: полный привод + электрический двигатель у авто игрока.

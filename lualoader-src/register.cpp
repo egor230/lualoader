@@ -20,6 +20,9 @@ int funs(lua_State* L) {// список функций.
 	lua_register(L, "stop_car_radio", stop_car_radio); // выключить играющее радио
 	lua_register(L, "givemoney", givemoney); // 11 дать денег педу.
 	lua_register(L, "keypress", keypress); // 12 проверка на нажатие клавиш.
+	lua_register(L, "numlock_state", numlock_state); // состояние NumLock (true = нумпад как цифры)
+	lua_register(L, "numpad_held", numpad_held); // физическая клавиша нумпада удерживается (не стрелка)
+	lua_register(L, "numpad_available", numpad_available); // различение нумпада и стрелок доступно
 	lua_register(L, "printmessage", printmessage); // 13 вывод сообщение.
 	lua_register(L, "getpedcoordes", getpedcoordes); // 14 получить координаты педа.
 	lua_register(L, "randomfindped", randomfindped); // 15 получить рандомного педа.

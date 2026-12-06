@@ -10,6 +10,7 @@
 #include "compat/diag.h"
 #include "compat/ma_tasks.h"
 #include "compat/ma_mapoverlay.h"
+#include "compat/ma_numpad.h"
 using namespace plugin;
 using namespace std;
 
@@ -570,6 +571,10 @@ public: Message() {
             // Карта модулей: абсолютный адрес падения (0x772E1C00) переводится в
             // «модуль+смещение» без Toolhelp в момент краха.
             ma_diag::dump_modules_once();
+            // Физический нумпад vs стрелки (Wine отдаёт им одни VK): хук ставится
+            // здесь, на игровом потоке, потому что WH_KEYBOARD_LL работает через
+            // цикл сообщений ЭТОГО потока.
+            ma_numpad_install();
         }
         ma_mission_list_draw(); // 21.11: постраничный список оригинальных миссий
 
