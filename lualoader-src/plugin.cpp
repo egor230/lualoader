@@ -625,6 +625,9 @@ public: Message() {
         if (iters > 4294967200) { iters = 300; }
         iters++;
     };
+    // (07.12.2026) кадровый сторож маркеров миссий: вход в сферу -> start_mission
+    // только при сохранении всех условий data/main.txt (реализация в funcs.cpp).
+    Events::gameProcessEvent += [] { ma_mission_marker_tick(); };
 }
     ~Message() { }
 } message;

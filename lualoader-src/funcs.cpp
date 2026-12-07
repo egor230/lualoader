@@ -36722,3 +36722,811 @@ int set_car_acceleration_cfg(lua_State* L) { // установить ускор�
 	t->m_fEngineAcceleration = cfg * 0.0004f / div;
 	lua_pushboolean(L, true); return 1;
 }
+
+
+// ============================================================================
+// УНИВЕРСАЛЬНЫЙ ДОСТУП К СТАТИСТИКЕ (07.12.2026)
+// Все 91 поле CStats с адресами и типами - документ 06
+// (мд документы/06_СТАТИСТИКА_ИГРЫ_АДРЕСА.md).
+// get_stat/set_stat принимают ИМЯ поля, для массивов - индекс.
+// stat_address возвращает абсолютный адрес поля/элемента.
+// ============================================================================
+namespace {
+struct StatSlot { const char* name; unsigned int addr; int type; int count; };
+// type: 0 = int (4 байта), 1 = float (4), 2 = bool (1), 3 = char[8] (строка)
+const StatSlot g_stat_slots[] = {
+    { "FavoriteRadioStationList", 0x00862460, 1, 10 },
+    { "abSonyCDs", 0x00A10B88, 2, 1 },
+    { "ShowChaseStatOnScreen", 0x0097F2C4, 0, 1 },
+    { "NoMoreHurricanes", 0x00A0FCAC, 0, 1 },
+    { "PamphletMissionPassed", 0x0097F348, 0, 1 },
+    { "SuburbanPassed", 0x00978A0C, 0, 1 },
+    { "CommercialPassed", 0x009B489C, 0, 1 },
+    { "IndustrialPassed", 0x009751F4, 0, 1 },
+    { "LastMissionPassedName", 0x007E9D78, 3, 8 },
+    { "TotalLegitimateKills", 0x009B6AB0, 0, 1 },
+    { "KillsSinceLastCheckpoint", 0x0097F2E8, 0, 1 },
+    { "CheatedCount", 0x009B5F8C, 0, 1 },
+    { "HighestChaseValue", 0x00978E0C, 1, 1 },
+    { "BestPositions", 0x00A0FD80, 0, 1 },
+    { "HighestScores", 0x009B6E20, 0, 5 },
+    { "FastestTimes", 0x00974B80, 0, 23 },
+    { "PropertyDestroyed", 0x00975404, 0, 1 },
+    { "AutoPaintingBudget", 0x00A10298, 1, 1 },
+    { "PropertyBudget", 0x009B48B0, 1, 1 },
+    { "Longest2WheelDist", 0x009B48D0, 1, 1 },
+    { "LongestStoppieDist", 0x009B5F44, 1, 1 },
+    { "Longest2Wheel", 0x00A0FCF8, 0, 1 },
+    { "LongestStoppie", 0x00974B3C, 0, 1 },
+    { "LongestWheelie", 0x0097530C, 0, 1 },
+    { "PropertyOwned", 0x00A10AFD, 2, 15 },
+    { "BloodRingTime", 0x00A0D2E0, 0, 1 },
+    { "BloodRingKills", 0x009B6E54, 0, 1 },
+    { "NumPropertyOwned", 0x00978E08, 0, 1 },
+    { "ShootingRank", 0x00974B08, 1, 1 },
+    { "TopShootingRangeScore", 0x00A0D8A4, 1, 1 },
+    { "IceCreamSold", 0x00975390, 1, 1 },
+    { "GarbagePickups", 0x00974C00, 1, 1 },
+    { "PizzasDelivered", 0x00978780, 1, 1 },
+    { "Assassinations", 0x00A10918, 1, 1 },
+    { "MovieStunts", 0x00A0FC8C, 1, 1 },
+    { "StoresKnockedOff", 0x0097F898, 1, 1 },
+    { "LoanSharks", 0x00974C28, 1, 1 },
+    { "FashionBudget", 0x00A0D068, 1, 1 },
+    { "WeaponBudget", 0x00A0FDCC, 1, 1 },
+    { "SeagullsKilled", 0x0097869C, 0, 1 },
+    { "TimesDrowned", 0x009B48B4, 0, 1 },
+    { "FlightTime", 0x0097854C, 0, 1 },
+    { "TotalNumberMissions", 0x00974BF0, 0, 1 },
+    { "TotalNumberKillFrenzies", 0x00974C0C, 0, 1 },
+    { "NumberKillFrenziesPassed", 0x00974C08, 0, 1 },
+    { "PhotosTaken", 0x0097F21C, 0, 1 },
+    { "HighestLevelFireMission", 0x00975310, 0, 1 },
+    { "HighestLevelAmbulanceMission", 0x00978DB8, 0, 1 },
+    { "HighestLevelVigilanteMission", 0x0094DD60, 0, 1 },
+    { "FiresExtinguished", 0x009B6A84, 0, 1 },
+    { "CriminalsCaught", 0x009787B4, 0, 1 },
+    { "LivesSavedWithAmbulance", 0x009B5EA8, 0, 1 },
+    { "DistanceTravelledByPlane", 0x009B6A78, 1, 1 },
+    { "DistanceTravelledByHelicoptor", 0x009B6A48, 1, 1 },
+    { "DistanceTravelledByGolfCart", 0x00974C04, 1, 1 },
+    { "DistanceTravelledByBoat", 0x00A0D384, 1, 1 },
+    { "DistanceTravelledByBike", 0x00A0D2D8, 1, 1 },
+    { "DistanceTravelledByCar", 0x00A0FCFC, 1, 1 },
+    { "DistanceTravelledOnFoot", 0x00A0D9B4, 1, 1 },
+    { "MoneyMadeWithTaxi", 0x00A0D9C8, 0, 1 },
+    { "PassengersDroppedOffWithTaxi", 0x00A0D1DC, 0, 1 },
+    { "MissionsPassed", 0x00A0D224, 0, 1 },
+    { "MissionsGiven", 0x00A1023C, 0, 1 },
+    { "TotalNumberOfUniqueJumps", 0x00978530, 0, 1 },
+    { "NumberOfUniqueJumpsFound", 0x00974B48, 0, 1 },
+    { "BestStuntJump", 0x00974B30, 0, 1 },
+    { "MaximumJumpSpins", 0x00978D14, 0, 1 },
+    { "MaximumJumpFlips", 0x009787DC, 0, 1 },
+    { "MaximumJumpHeight", 0x00A0CFD8, 1, 1 },
+    { "MaximumJumpDistance", 0x0097F210, 1, 1 },
+    { "Sprayings", 0x00A0FC94, 0, 1 },
+    { "SafeHouseVisits", 0x00A0D228, 0, 1 },
+    { "DaysPassed", 0x0097F1F4, 0, 1 },
+    { "TimesDied", 0x00975320, 0, 1 },
+    { "TimesArrested", 0x00975330, 0, 1 },
+    { "WantedStarsEvaded", 0x009B5F30, 0, 1 },
+    { "WantedStarsAttained", 0x009B5EB8, 0, 1 },
+    { "HeadsPopped", 0x009B6E38, 0, 1 },
+    { "BulletsThatHit", 0x009B6CD4, 0, 1 },
+    { "KgsOfExplosivesUsed", 0x009787A8, 0, 1 },
+    { "TotalProgressInGame", 0x00974B0C, 1, 1 },
+    { "ProgressMade", 0x009B6CDC, 1, 1 },
+    { "PedsKilledOfThisType", 0x0094DB64, 0, 23 },
+    { "RoundsFiredByPlayer", 0x0097532C, 0, 1 },
+    { "TyresPopped", 0x0094DB58, 0, 1 },
+    { "BoatsExploded", 0x00974B04, 0, 1 },
+    { "CarsExploded", 0x00A0D388, 0, 1 },
+    { "PeopleKilledByOthers", 0x009753AC, 0, 1 },
+    { "PeopleKilledByPlayer", 0x00978794, 0, 1 },
+    { "HelisDestroyed", 0x009751F0, 0, 1 },
+    { "LongestWheelieDist", 0x009786C0, 1, 1 },
+};
+const StatSlot* find_stat_slot(const char* name) {
+    if (!name) return nullptr;
+    for (const StatSlot& s : g_stat_slots) {
+        if (_stricmp(s.name, name) == 0) return &s;
+    }
+    return nullptr;
+}
+void* stat_ptr(const StatSlot& s, int idx) {
+    if (idx < 0 || idx >= s.count) return nullptr;
+    if (s.type == 2) return (void*)(uintptr_t)(s.addr + (unsigned)idx);
+    if (s.type == 3) return (void*)(uintptr_t)s.addr;
+    return (void*)(uintptr_t)(s.addr + 4u * (unsigned)idx);
+}
+} // namespace
+
+int stat_address(lua_State* L) {// адрес статистики: stat_address("TotalLegitimateKills") или (..., индекс)
+    std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+    const char* name = (LUA_TSTRING == lua_type(L, 1)) ? lua_tostring(L, 1) : nullptr;
+    int idx = (LUA_TNUMBER == lua_type(L, 2)) ? (int)lua_tointeger(L, 2) : 0;
+    const StatSlot* s = find_stat_slot(name);
+    void* p = s ? stat_ptr(*s, idx) : nullptr;
+    if (!p) { lua_pushnil(L); return 1; }
+    lua_pushinteger(L, (lua_Integer)(uintptr_t)p);
+    return 1;
+}
+
+int get_stat(lua_State* L) {// получить статистику по имени (для массивов - индекс)
+    std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+    const char* name = (LUA_TSTRING == lua_type(L, 1)) ? lua_tostring(L, 1) : nullptr;
+    int idx = (LUA_TNUMBER == lua_type(L, 2)) ? (int)lua_tointeger(L, 2) : 0;
+    const StatSlot* s = find_stat_slot(name);
+    void* p = s ? stat_ptr(*s, idx) : nullptr;
+    if (!p) { lua_pushnil(L); return 1; }
+    switch (s->type) {
+        case 1: lua_pushnumber(L, *(float*)p); break;
+        case 2: lua_pushboolean(L, *(unsigned char*)p != 0); break;
+        case 3: { char buf[9]; memcpy(buf, p, 8); buf[8] = 0; lua_pushstring(L, buf); break; }
+        default: lua_pushinteger(L, *(int*)p); break;
+    }
+    return 1;
+}
+
+int set_stat(lua_State* L) {// установить статистику: set_stat("имя", значение[, индекс])
+    std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+    const char* name = (LUA_TSTRING == lua_type(L, 1)) ? lua_tostring(L, 1) : nullptr;
+    const StatSlot* s = find_stat_slot(name);
+    if (!s) { lua_pushboolean(L, false); return 1; }
+    int idx = 0;
+    if (s->count > 1 && LUA_TNUMBER == lua_type(L, 3)) idx = (int)lua_tointeger(L, 3);
+    void* p = stat_ptr(*s, idx);
+    if (!p) { lua_pushboolean(L, false); return 1; }
+    switch (s->type) {
+        case 1: *(float*)p = (float)lua_tonumber(L, 2); break;
+        case 2: *(unsigned char*)p = ma_arg_bool(L, 2) ? 1 : 0; break;
+        case 3: {
+            const char* v = (LUA_TSTRING == lua_type(L, 2)) ? lua_tostring(L, 2) : "";
+            char buf[8] = {0};
+            for (int i = 0; i < 8 && v[i]; i++) buf[i] = v[i];
+            memcpy(p, buf, 8);
+            break;
+        }
+        default: *(int*)p = (int)lua_tointeger(L, 2); break;
+    }
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// ============================================================================
+// ИМЕНОВАННЫЕ ГЕТТЕРЫ/СЕТТЕРЫ СТАТИСТИКИ (07.12.2026)
+// Каждому из 91 поля CStats - своя функция get_stat_<имя> и set_stat_<имя>.
+// Для массивов первый аргумент - индекс: get_stat_x(i), set_stat_x(i, value).
+// Внутри вызываются универсальные get_stat/set_stat (таблица адресов выше),
+// поэтому имена, типы и границы проверяются в одном месте.
+// ============================================================================
+#define MA_STAT_GET(fn, stat) \
+int get_stat_##fn(lua_State* L) { lua_pushstring(L, stat); lua_insert(L, 1); return get_stat(L); }
+#define MA_STAT_SET(fn, stat) \
+int set_stat_##fn(lua_State* L) { lua_pushstring(L, stat); lua_insert(L, 1); return set_stat(L); }
+// для массива: аргументы (индекс, значение) -> (имя, значение, индекс)
+#define MA_STAT_SETN(fn, stat) \
+int set_stat_##fn(lua_State* L) { lua_pushstring(L, stat); lua_insert(L, 1); lua_insert(L, 3); return set_stat(L); }
+
+MA_STAT_GET(favorite_radio_station_list, "FavoriteRadioStationList")
+MA_STAT_SETN(favorite_radio_station_list, "FavoriteRadioStationList")
+MA_STAT_GET(ab_sony_cds, "abSonyCDs")
+MA_STAT_SET(ab_sony_cds, "abSonyCDs")
+MA_STAT_GET(show_chase_stat_on_screen, "ShowChaseStatOnScreen")
+MA_STAT_SET(show_chase_stat_on_screen, "ShowChaseStatOnScreen")
+MA_STAT_GET(no_more_hurricanes, "NoMoreHurricanes")
+MA_STAT_SET(no_more_hurricanes, "NoMoreHurricanes")
+MA_STAT_GET(pamphlet_mission_passed, "PamphletMissionPassed")
+MA_STAT_SET(pamphlet_mission_passed, "PamphletMissionPassed")
+MA_STAT_GET(suburban_passed, "SuburbanPassed")
+MA_STAT_SET(suburban_passed, "SuburbanPassed")
+MA_STAT_GET(commercial_passed, "CommercialPassed")
+MA_STAT_SET(commercial_passed, "CommercialPassed")
+MA_STAT_GET(industrial_passed, "IndustrialPassed")
+MA_STAT_SET(industrial_passed, "IndustrialPassed")
+MA_STAT_GET(last_mission_passed_name, "LastMissionPassedName")
+MA_STAT_SETN(last_mission_passed_name, "LastMissionPassedName")
+MA_STAT_GET(total_legitimate_kills, "TotalLegitimateKills")
+MA_STAT_SET(total_legitimate_kills, "TotalLegitimateKills")
+MA_STAT_GET(kills_since_last_checkpoint, "KillsSinceLastCheckpoint")
+MA_STAT_SET(kills_since_last_checkpoint, "KillsSinceLastCheckpoint")
+MA_STAT_GET(cheated_count, "CheatedCount")
+MA_STAT_SET(cheated_count, "CheatedCount")
+MA_STAT_GET(highest_chase_value, "HighestChaseValue")
+MA_STAT_SET(highest_chase_value, "HighestChaseValue")
+MA_STAT_GET(best_positions, "BestPositions")
+MA_STAT_SET(best_positions, "BestPositions")
+MA_STAT_GET(highest_scores, "HighestScores")
+MA_STAT_SETN(highest_scores, "HighestScores")
+MA_STAT_GET(fastest_times, "FastestTimes")
+MA_STAT_SETN(fastest_times, "FastestTimes")
+MA_STAT_SET(property_destroyed, "PropertyDestroyed")
+MA_STAT_SET(auto_painting_budget, "AutoPaintingBudget")
+MA_STAT_SET(property_budget, "PropertyBudget")
+MA_STAT_GET(longest2_wheel_dist, "Longest2WheelDist")
+MA_STAT_SET(longest2_wheel_dist, "Longest2WheelDist")
+MA_STAT_SET(longest_stoppie_dist, "LongestStoppieDist")
+MA_STAT_GET(longest2_wheel, "Longest2Wheel")
+MA_STAT_SET(longest2_wheel, "Longest2Wheel")
+MA_STAT_GET(longest_stoppie, "LongestStoppie")
+MA_STAT_SET(longest_stoppie, "LongestStoppie")
+MA_STAT_GET(longest_wheelie, "LongestWheelie")
+MA_STAT_SET(longest_wheelie, "LongestWheelie")
+MA_STAT_GET(property_owned, "PropertyOwned")
+MA_STAT_SETN(property_owned, "PropertyOwned")
+MA_STAT_GET(blood_ring_time, "BloodRingTime")
+MA_STAT_SET(blood_ring_time, "BloodRingTime")
+MA_STAT_GET(blood_ring_kills, "BloodRingKills")
+MA_STAT_SET(blood_ring_kills, "BloodRingKills")
+MA_STAT_SET(num_property_owned, "NumPropertyOwned")
+MA_STAT_SET(shooting_rank, "ShootingRank")
+MA_STAT_GET(top_shooting_range_score, "TopShootingRangeScore")
+MA_STAT_SET(top_shooting_range_score, "TopShootingRangeScore")
+MA_STAT_SET(ice_cream_sold, "IceCreamSold")
+MA_STAT_SET(garbage_pickups, "GarbagePickups")
+MA_STAT_SET(pizzas_delivered, "PizzasDelivered")
+MA_STAT_SET(assassinations, "Assassinations")
+MA_STAT_SET(movie_stunts, "MovieStunts")
+MA_STAT_SET(stores_knocked_off, "StoresKnockedOff")
+MA_STAT_SET(loan_sharks, "LoanSharks")
+MA_STAT_SET(fashion_budget, "FashionBudget")
+MA_STAT_SET(weapon_budget, "WeaponBudget")
+MA_STAT_SET(seagulls_killed, "SeagullsKilled")
+MA_STAT_SET(times_drowned, "TimesDrowned")
+MA_STAT_SET(flight_time, "FlightTime")
+MA_STAT_GET(total_number_missions, "TotalNumberMissions")
+MA_STAT_SET(total_number_missions, "TotalNumberMissions")
+MA_STAT_GET(total_number_kill_frenzies, "TotalNumberKillFrenzies")
+MA_STAT_SET(total_number_kill_frenzies, "TotalNumberKillFrenzies")
+MA_STAT_GET(number_kill_frenzies_passed, "NumberKillFrenziesPassed")
+MA_STAT_SET(number_kill_frenzies_passed, "NumberKillFrenziesPassed")
+MA_STAT_GET(photos_taken, "PhotosTaken")
+MA_STAT_SET(photos_taken, "PhotosTaken")
+MA_STAT_GET(highest_level_fire_mission, "HighestLevelFireMission")
+MA_STAT_SET(highest_level_fire_mission, "HighestLevelFireMission")
+MA_STAT_GET(highest_level_ambulance_mission, "HighestLevelAmbulanceMission")
+MA_STAT_SET(highest_level_ambulance_mission, "HighestLevelAmbulanceMission")
+MA_STAT_GET(highest_level_vigilante_mission, "HighestLevelVigilanteMission")
+MA_STAT_SET(highest_level_vigilante_mission, "HighestLevelVigilanteMission")
+MA_STAT_GET(fires_extinguished, "FiresExtinguished")
+MA_STAT_SET(fires_extinguished, "FiresExtinguished")
+MA_STAT_GET(criminals_caught, "CriminalsCaught")
+MA_STAT_SET(criminals_caught, "CriminalsCaught")
+MA_STAT_GET(lives_saved_with_ambulance, "LivesSavedWithAmbulance")
+MA_STAT_SET(lives_saved_with_ambulance, "LivesSavedWithAmbulance")
+MA_STAT_GET(distance_travelled_by_plane, "DistanceTravelledByPlane")
+MA_STAT_SET(distance_travelled_by_plane, "DistanceTravelledByPlane")
+MA_STAT_GET(distance_travelled_by_helicoptor, "DistanceTravelledByHelicoptor")
+MA_STAT_SET(distance_travelled_by_helicoptor, "DistanceTravelledByHelicoptor")
+MA_STAT_GET(distance_travelled_by_golf_cart, "DistanceTravelledByGolfCart")
+MA_STAT_SET(distance_travelled_by_golf_cart, "DistanceTravelledByGolfCart")
+MA_STAT_GET(distance_travelled_by_boat, "DistanceTravelledByBoat")
+MA_STAT_SET(distance_travelled_by_boat, "DistanceTravelledByBoat")
+MA_STAT_GET(distance_travelled_by_bike, "DistanceTravelledByBike")
+MA_STAT_SET(distance_travelled_by_bike, "DistanceTravelledByBike")
+MA_STAT_GET(distance_travelled_by_car, "DistanceTravelledByCar")
+MA_STAT_SET(distance_travelled_by_car, "DistanceTravelledByCar")
+MA_STAT_GET(distance_travelled_on_foot, "DistanceTravelledOnFoot")
+MA_STAT_SET(distance_travelled_on_foot, "DistanceTravelledOnFoot")
+MA_STAT_GET(money_made_with_taxi, "MoneyMadeWithTaxi")
+MA_STAT_SET(money_made_with_taxi, "MoneyMadeWithTaxi")
+MA_STAT_GET(passengers_dropped_off_with_taxi, "PassengersDroppedOffWithTaxi")
+MA_STAT_SET(passengers_dropped_off_with_taxi, "PassengersDroppedOffWithTaxi")
+MA_STAT_GET(missions_passed, "MissionsPassed")
+MA_STAT_SET(missions_passed, "MissionsPassed")
+MA_STAT_GET(missions_given, "MissionsGiven")
+MA_STAT_SET(missions_given, "MissionsGiven")
+MA_STAT_GET(total_number_of_unique_jumps, "TotalNumberOfUniqueJumps")
+MA_STAT_SET(total_number_of_unique_jumps, "TotalNumberOfUniqueJumps")
+MA_STAT_GET(number_of_unique_jumps_found, "NumberOfUniqueJumpsFound")
+MA_STAT_SET(number_of_unique_jumps_found, "NumberOfUniqueJumpsFound")
+MA_STAT_GET(best_stunt_jump, "BestStuntJump")
+MA_STAT_SET(best_stunt_jump, "BestStuntJump")
+MA_STAT_GET(maximum_jump_spins, "MaximumJumpSpins")
+MA_STAT_SET(maximum_jump_spins, "MaximumJumpSpins")
+MA_STAT_GET(maximum_jump_flips, "MaximumJumpFlips")
+MA_STAT_SET(maximum_jump_flips, "MaximumJumpFlips")
+MA_STAT_GET(maximum_jump_height, "MaximumJumpHeight")
+MA_STAT_SET(maximum_jump_height, "MaximumJumpHeight")
+MA_STAT_GET(maximum_jump_distance, "MaximumJumpDistance")
+MA_STAT_SET(maximum_jump_distance, "MaximumJumpDistance")
+MA_STAT_GET(sprayings, "Sprayings")
+MA_STAT_SET(sprayings, "Sprayings")
+MA_STAT_GET(safe_house_visits, "SafeHouseVisits")
+MA_STAT_SET(safe_house_visits, "SafeHouseVisits")
+MA_STAT_GET(days_passed, "DaysPassed")
+MA_STAT_SET(days_passed, "DaysPassed")
+MA_STAT_GET(times_died, "TimesDied")
+MA_STAT_SET(times_died, "TimesDied")
+MA_STAT_GET(times_arrested, "TimesArrested")
+MA_STAT_SET(times_arrested, "TimesArrested")
+MA_STAT_GET(wanted_stars_evaded, "WantedStarsEvaded")
+MA_STAT_SET(wanted_stars_evaded, "WantedStarsEvaded")
+MA_STAT_GET(wanted_stars_attained, "WantedStarsAttained")
+MA_STAT_SET(wanted_stars_attained, "WantedStarsAttained")
+MA_STAT_GET(heads_popped, "HeadsPopped")
+MA_STAT_SET(heads_popped, "HeadsPopped")
+MA_STAT_GET(bullets_that_hit, "BulletsThatHit")
+MA_STAT_SET(bullets_that_hit, "BulletsThatHit")
+MA_STAT_GET(kgs_of_explosives_used, "KgsOfExplosivesUsed")
+MA_STAT_SET(kgs_of_explosives_used, "KgsOfExplosivesUsed")
+MA_STAT_GET(total_progress_in_game, "TotalProgressInGame")
+MA_STAT_SET(total_progress_in_game, "TotalProgressInGame")
+MA_STAT_GET(progress_made, "ProgressMade")
+MA_STAT_SET(progress_made, "ProgressMade")
+MA_STAT_GET(peds_killed_of_this_type, "PedsKilledOfThisType")
+MA_STAT_SETN(peds_killed_of_this_type, "PedsKilledOfThisType")
+MA_STAT_GET(rounds_fired_by_player, "RoundsFiredByPlayer")
+MA_STAT_SET(rounds_fired_by_player, "RoundsFiredByPlayer")
+MA_STAT_GET(tyres_popped, "TyresPopped")
+MA_STAT_SET(tyres_popped, "TyresPopped")
+MA_STAT_GET(boats_exploded, "BoatsExploded")
+MA_STAT_SET(boats_exploded, "BoatsExploded")
+MA_STAT_GET(cars_exploded, "CarsExploded")
+MA_STAT_SET(cars_exploded, "CarsExploded")
+MA_STAT_GET(people_killed_by_others, "PeopleKilledByOthers")
+MA_STAT_SET(people_killed_by_others, "PeopleKilledByOthers")
+MA_STAT_GET(people_killed_by_player, "PeopleKilledByPlayer")
+MA_STAT_SET(people_killed_by_player, "PeopleKilledByPlayer")
+MA_STAT_GET(helis_destroyed, "HelisDestroyed")
+MA_STAT_SET(helis_destroyed, "HelisDestroyed")
+MA_STAT_SET(longest_wheelie_dist, "LongestWheelieDist")
+
+#undef MA_STAT_GET
+#undef MA_STAT_SET
+#undef MA_STAT_SETN
+
+// ============================================================================
+// ОРУЖИЕ ПЕДА: СОХРАНЕНИЕ В ПАМЯТЬ ПЛАГИНА (07.12.2026)
+// CPed::m_aWeapons[10] (CPed+0x408, CWeapon по 0x18: тип 0x0, состояние 0x4,
+// патроны в обойме 0x8, всего 0xC), текущее оружие m_nCurrentWeapon (CPed+0x504).
+//   save_weapons(пед)              - прочитать арсенал и положить в массив плагина
+//   restore_weapons(пед[, таблица]) - вернуть его (из массива или из таблицы)
+//   get_saved_weapons(пед)         - получить сохранённое таблицей
+//   clear_saved_weapons(пед)       - забыть сохранённое для педа
+// Восстановление идёт штатным CPed::GiveWeapon (модели/HUD/анимации согласованы).
+// ============================================================================
+namespace {
+struct SavedWeaponEntry { int slot, type, model, clip, total; };
+struct SavedLoadout { int current; std::vector<SavedWeaponEntry> weapons; };
+// function-local static: никаких глобальных конструкторов (BUILD-GATE 30/0x24).
+std::mutex& weapon_store_mx() { static std::mutex m; return m; }
+std::map<CPed*, SavedLoadout>& weapon_store() { static std::map<CPed*, SavedLoadout> s; return s; }
+
+SavedLoadout loadout_from_ped(CPed* ped) {
+	SavedLoadout lo; lo.current = ped->m_nCurrentWeapon;
+	for (int slot = 0; slot < 10; slot++) {
+		CWeapon& w = ped->m_aWeapons[slot];
+		if (w.m_eWeaponType == WEAPONTYPE_UNARMED) continue;
+		CWeaponInfo* wi = CWeaponInfo::GetWeaponInfo(w.m_eWeaponType);
+		lo.weapons.push_back({ slot, (int)w.m_eWeaponType, wi ? wi->m_nModelId : -1,
+		                       (int)w.m_nAmmoInClip, (int)w.m_nAmmoTotal });
+	}
+	return lo;
+}
+void loadout_to_lua(lua_State* L, const SavedLoadout& lo) {
+	lua_newtable(L);
+	lua_pushinteger(L, lo.current); lua_setfield(L, -2, "current");
+	lua_newtable(L);
+	int n = 0;
+	for (const SavedWeaponEntry& w : lo.weapons) {
+		lua_newtable(L);
+		lua_pushinteger(L, w.slot);  lua_setfield(L, -2, "slot");
+		lua_pushinteger(L, w.type);  lua_setfield(L, -2, "type");
+		lua_pushinteger(L, w.model); lua_setfield(L, -2, "model");
+		lua_pushinteger(L, w.clip);  lua_setfield(L, -2, "clip");
+		lua_pushinteger(L, w.total); lua_setfield(L, -2, "total");
+		lua_rawseti(L, -2, ++n);
+	}
+	lua_setfield(L, -2, "slots");
+}
+bool loadout_from_lua(lua_State* L, int idx, SavedLoadout& lo) {
+	if (!lua_istable(L, idx)) return false;
+	lo.current = -1;
+	lua_getfield(L, idx, "current"); lo.current = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+	lua_getfield(L, idx, "slots");
+	if (lua_istable(L, -1)) {
+		int n = (int)lua_rawlen(L, -1);
+		for (int i = 1; i <= n; i++) {
+			lua_rawgeti(L, -1, i);
+			if (lua_istable(L, -1)) {
+				SavedWeaponEntry w{};
+				lua_getfield(L, -1, "slot");  w.slot  = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+				lua_getfield(L, -1, "type");  w.type  = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+				lua_getfield(L, -1, "model"); w.model = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+				lua_getfield(L, -1, "clip");  w.clip  = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+				lua_getfield(L, -1, "total"); w.total = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+				lo.weapons.push_back(w);
+			}
+			lua_pop(L, 1);
+		}
+	}
+	lua_pop(L, 1);
+	return true;
+}
+void give_loadout(CPed* ped, const SavedLoadout& lo) {
+	ped->ClearWeapons();// убрать всё текущее
+	for (const SavedWeaponEntry& w : lo.weapons) {
+		if (w.type > 0)
+			ped->GiveWeapon((eWeaponType)w.type, (unsigned int)(w.total < 0 ? 0 : w.total), false);
+	}
+	if (lo.current >= 0 && lo.current < 10) ped->SetCurrentWeapon(lo.current);
+}
+} // namespace
+
+int save_weapons(lua_State* L) {// сохранить всё оружие педа в массив плагина
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	try {
+		if (LUA_TLIGHTUSERDATA != lua_type(L, 1)) { lua_pushnil(L); return 1; }
+		CPed* ped = findpedinpool(lua_topointer(L, 1));
+		if (ped == NULL) { lua_pushnil(L); return 1; }
+		SavedLoadout lo = loadout_from_ped(ped);
+		{ std::lock_guard<std::mutex> lk(weapon_store_mx()); weapon_store()[ped] = lo; }
+		loadout_to_lua(L, lo);// заодно вернуть таблицей
+		return 1;
+	}
+	catch (const char* x) { writelog(x); }
+	lua_pushnil(L);
+	return 1;
+}
+
+int restore_weapons(lua_State* L) {// вернуть оружие из массива плагина или из таблицы
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	try {
+		if (LUA_TLIGHTUSERDATA != lua_type(L, 1)) { lua_pushboolean(L, false); return 1; }
+		CPed* ped = findpedinpool(lua_topointer(L, 1));
+		if (ped == NULL) { lua_pushboolean(L, false); return 1; }
+		SavedLoadout lo;
+		if (lua_istable(L, 2)) {
+			if (!loadout_from_lua(L, 2, lo)) { lua_pushboolean(L, false); return 1; }
+		}
+		else {
+			std::lock_guard<std::mutex> lk(weapon_store_mx());
+			auto it = weapon_store().find(ped);
+			if (it == weapon_store().end()) { lua_pushboolean(L, false); return 1; }
+			lo = it->second;
+		}
+		give_loadout(ped, lo);
+		lua_pushboolean(L, true);
+		return 1;
+	}
+	catch (const char* x) { writelog(x); }
+	lua_pushboolean(L, false);
+	return 1;
+}
+
+int get_saved_weapons(lua_State* L) {// получить сохранённый арсенал педа таблицей
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	if (LUA_TLIGHTUSERDATA != lua_type(L, 1)) { lua_pushnil(L); return 1; }
+	CPed* ped = findpedinpool(lua_topointer(L, 1));
+	if (ped == NULL) { lua_pushnil(L); return 1; }
+	std::lock_guard<std::mutex> lk(weapon_store_mx());
+	auto it = weapon_store().find(ped);
+	if (it == weapon_store().end()) { lua_pushnil(L); return 1; }
+	loadout_to_lua(L, it->second);
+	return 1;
+}
+
+int clear_saved_weapons(lua_State* L) {// забыть сохранённый арсенал педа
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	if (LUA_TLIGHTUSERDATA != lua_type(L, 1)) { lua_pushboolean(L, false); return 1; }
+	CPed* ped = findpedinpool(lua_topointer(L, 1));
+	if (ped == NULL) { lua_pushboolean(L, false); return 1; }
+	bool erased = false;
+	{ std::lock_guard<std::mutex> lk(weapon_store_mx()); erased = weapon_store().erase(ped) > 0; }
+	lua_pushboolean(L, erased);
+	return 1;
+}
+
+// ============================================================================
+// ИНТЕРЬЕР (область отрисовки/стриминга), 07.12.2026
+// CGame::currArea (0x978810 в 1.0 EN через SDK): 0 = основная карта,
+// 1..18 = интерьеры (eAreaName в reVC: отель, особняк, банк, молл, ...).
+// Тот же смысл у опкода 04BB SET_AREA_VISIBLE (уже есть как select_interiour).
+// ============================================================================
+int get_interior(lua_State* L) {// получить текущий интерьер (0 = улица).
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	lua_pushinteger(L, CGame::currArea);
+	return 1;
+}
+
+int set_interior(lua_State* L) {// установить интерьер: 0 улица, 1..18.
+	std::lock_guard<std::recursive_mutex> lua_fn_guard_(g_lua_api_mx);
+	if (LUA_TNUMBER != lua_type(L, 1)) { lua_pushboolean(L, false); return 1; }
+	int area = (int)lua_tointeger(L, 1);
+	if (area < 0 || area > 18) { lua_pushboolean(L, false); return 1; }
+	// Точно как опкод 04BB SET_AREA_VISIBLE в reVC (Script7.cpp):
+	// CGame::currArea = area; CStreaming::RemoveBuildingsNotInArea(area).
+	CGame::currArea = area;
+	CStreaming::RemoveBuildingsNotInArea(area);
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+// ============================================================================
+// МАРКЕР МИССИИ С ОРИГИНАЛЬНЫМИ УСЛОВИЯМИ (07.12.2026)
+// ============================================================================
+// Источник - data/main.txt (декомпиляция установленного main.scm):
+//   * DEFINE MISSION / `start_mission N` - номер и имя миссии;
+//   * `if ... else_jump ... end_thread` - флаги пройденных миссий ($PASSED_*);
+//   * 02A7 / 04CE create_icon_marker... - координаты, спрайт и радиус;
+//   * $ONMISSION (переменная 313) - «миссия уже идёт»;
+//   * $PASSED_COK2_PHNOM_PENH_86 (236) - открытие моста/второго острова
+//     (main.txt L9542: пока 0, движок ставит forbidden_cars_cube).
+// Числовые индексы имён взяты из таблицы символов, встроенной в скомпилированный
+// CLEO `Cleo/leaflinksbridge-fix.cs` (VAR ... PASSED_* = 224..290, ONMISSION=313).
+// Вся таблица - mission_marker_table.inc (сгенерирована из main.txt).
+//
+// `mission_marker(миссия)`:
+//   - проверяет ВСЕ скриптовые условия из таблицы (прогресс, остров, флаг миссии);
+//   - создаёт значок на карте + сферу;
+//   - при входе игрока в сферу сам запускает `start_mission N` **только если**
+//     conditions всё ещё выполняются (проверка повторяется в кадре).
+// Возвращает id значка (как createmarker) и вторым значением - таблицу диагностики.
+// ============================================================================
+#include "mission_marker_table.inc"
+
+namespace ma_mm_runtime {
+struct Active { int num; int blip; int sphere; float x, y, z, r; };
+static std::mutex mx;
+static std::map<int, Active> active;   // ключ - номер миссии
+
+static std::string norm(const char* s) {
+    std::string o;
+    for (const unsigned char* p = (const unsigned char*)s; *p; ++p) {
+        char c = (char)tolower(*p);
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) o += c;
+    }
+    return o;
+}
+
+static const ma_mm::Entry* find_entry(lua_State* L, int idx, std::string& why) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        int n = (int)lua_tointeger(L, idx);
+        for (int i = 0; i < ma_mm::TABLE_N; ++i)
+            if (ma_mm::TABLE[i].num == n) return &ma_mm::TABLE[i];
+        why = "нет миссии с таким номером";
+        return NULL;
+    }
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        std::string q = norm(lua_tostring(L, idx));
+        if (q == "казнь" || q == "смертнаяказнь") q = "deathrow";
+        for (int i = 0; i < ma_mm::TABLE_N; ++i) {
+            if (norm(ma_mm::TABLE[i].name) == q) return &ma_mm::TABLE[i];
+        }
+        why = "нет миссии с таким именем (имена - как в DEFINE MISSION в main.txt)";
+        return NULL;
+    }
+    why = "нужен номер или имя миссии";
+    return NULL;
+}
+
+static int script_var(int n) {
+    if (n < 0) return 0;
+    // $ONMISSION: индекс хранится движком по 0x978748 (в 1.0 EN это 313) -
+    // берём его из игры, а не из константы, чтобы не ошибиться на другой сборке.
+    if (n == 313) n = (int)*(unsigned int*)0x978748;
+    unsigned int off = (unsigned int)n * 4;
+    if (off + 4 > sizeof(CTheScripts::ScriptSpace)) return 0;
+    return *(int*)(&CTheScripts::ScriptSpace[off]);
+}
+
+static bool cmp(int a, int op, int b) {
+    switch (op) {
+    case 0: return a == b;
+    case 1: return a != b;
+    case 2: return a > b;
+    case 3: return a < b;
+    case 4: return a >= b;
+    case 5: return a <= b;
+    default: return false;
+    }
+}
+
+// Проверка только скриптовых условий. Позиция (C_POS) и зона (C_ZONE) - это
+// триггер «подойди к точке», они проверяются в кадре, а не при создании значка.
+static bool check_vars(const ma_mm::Entry& e, std::string* fail, bool strict_pos = false) {
+    CPed* p = FindPlayerPed();
+    CVector pp = p ? p->GetPosition() : CVector{0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < e.n; ++i) {
+        const ma_mm::Cond& c = e.conds[i];
+        bool ok = true;
+        switch (c.type) {
+        case ma_mm::C_VAR:
+            ok = cmp(script_var(c.var), c.op, c.val);
+            if (fail && !ok) {
+                char b[160];
+                snprintf(b, sizeof(b), "$%d %s %d (сейчас %d) - %s",
+                         c.var, c.op==0?"==":c.op==1?"!=":c.op==2?">":c.op==3?"<":c.op==4?">=":"<=",
+                         c.val, script_var(c.var), c.note ? c.note : "");
+                *fail = b;
+            }
+            break;
+        case ma_mm::C_POS:
+            // По умолчанию позиция - триггер входа в сферу. strict_pos=true
+            // проверяет её и в момент создания значка (буквально все условия).
+            if (strict_pos) {
+                float dx = pp.x - c.x, dy = pp.y - c.y, dz = (fabs(c.z) < 0.01f) ? 0.0f : pp.z - c.z;
+                ok = (dx*dx + dy*dy + dz*dz <= c.r*c.r);
+                if (fail && !ok) *fail = "игрок не в зоне маркера (00F6)";
+            }
+            break;
+        case ma_mm::C_VEHICLE: // 00DE: player driving_vehicle_type #MODEL
+            ok = (p && p->m_pVehicle && p->m_pVehicle->m_nModelIndex == (short)c.val);
+            if (fail && !ok) *fail = "нужна другая машина (00DE driving_vehicle_type)";
+            break;
+        case ma_mm::C_INCAR: // 00E0: player driving
+            ok = (p && p->m_bInVehicle);
+            if (fail && !ok) *fail = "игрок не в машине (00E0)";
+            break;
+        case ma_mm::C_MONEY: // Player.Money > N
+            ok = CWorld::Players[CWorld::PlayerInFocus].m_nMoney > c.val;
+            if (c.op == 1) ok = CWorld::Players[CWorld::PlayerInFocus].m_nMoney < c.val;
+            if (c.op == 2) ok = CWorld::Players[CWorld::PlayerInFocus].m_nMoney == c.val;
+            if (fail && !ok) *fail = "недостаточно денег (Player.Money)";
+            break;
+        case ma_mm::C_DEFINED:
+            ok = (p != NULL);
+            if (fail && !ok) *fail = "игрок не определён (Player.Defined)";
+            break;
+        case ma_mm::C_CONTROLLABLE:
+            ok = (p != NULL) && Command<COMMAND_CAN_PLAYER_START_MISSION>(CWorld::PlayerInFocus) != 0;
+            if (fail && !ok) *fail = "игрок не управляется (Player.Controllable)";
+            break;
+        default:
+            break; // C_POS / C_ZONE / C_OTHER - триггер, проверяется в кадре
+        }
+        if (!ok) return false;
+    }
+    return true;
+}
+
+static void remove_active(int num) {
+    std::lock_guard<std::mutex> lk(mx);
+    auto it = active.find(num);
+    if (it == active.end()) return;
+    if (it->second.blip)   Command<COMMAND_REMOVE_BLIP>(it->second.blip);
+    if (it->second.sphere) Command<COMMAND_REMOVE_SPHERE>(it->second.sphere);
+    active.erase(it);
+}
+} // namespace ma_mm_runtime
+
+int mission_marker(lua_State* L) {
+    std::lock_guard<std::recursive_mutex> g(g_lua_api_mx);
+    std::string why;
+    const ma_mm::Entry* e = ma_mm_runtime::find_entry(L, 1, why);
+    if (!e) {
+        lua_pushnil(L);
+        lua_pushstring(L, why.c_str());
+        return 2;
+    }
+    // уже висит такой маркер - не плодим дубли
+    {
+        std::lock_guard<std::mutex> lk(ma_mm_runtime::mx);
+        if (ma_mm_runtime::active.count(e->num)) {
+            lua_pushinteger(L, ma_mm_runtime::active[e->num].blip);
+            lua_pushstring(L, "уже создан");
+            return 2;
+        }
+    }
+    // Второй аргумент true - потребовать и позицию (00F6) сразу при создании.
+    if (!ma_mm_runtime::check_vars(*e, &why, ma_arg_bool(L, 2))) {
+        lua_pushnil(L);
+        lua_pushstring(L, why.c_str());
+        return 2;
+    }
+    int blip = 0, sphere = 0;
+    float r = e->radius > 0.0f ? e->radius : 2.0f;
+    int sprite = e->sprite > 0 ? e->sprite : 7; // 7 = контакт из 02A7 в main.txt
+    // У условий 00E3 в main.txt есть только X/Y - берём реальную высоту земли,
+    // иначе сфера окажется под картой и триггер никогда не сработает.
+    float z = e->z;
+    if (fabs(z) < 0.01f) z = CWorld::FindGroundZForCoord(e->x, e->y) + 1.0f;
+    Command<COMMAND_ADD_SPRITE_BLIP_FOR_CONTACT_POINT>(e->x, e->y, z, sprite, &blip);
+    Command<COMMAND_ADD_SPHERE>(e->x, e->y, z, r, &sphere);
+    {
+        std::lock_guard<std::mutex> lk(ma_mm_runtime::mx);
+        ma_mm_runtime::active[e->num] = ma_mm_runtime::Active{e->num, blip, sphere, e->x, e->y, z, r};
+    }
+    char msg[200];
+    snprintf(msg, sizeof(msg), "маркер миссии %d (%s), все условия main.txt выполнены", e->num, e->name);
+    writelog(msg);
+    lua_pushinteger(L, blip);
+    lua_pushstring(L, msg);
+    return 2;
+}
+
+int mission_marker_info(lua_State* L) { // диагностика: какие условия и сейчас выполнены
+    std::lock_guard<std::recursive_mutex> g(g_lua_api_mx);
+    std::string why;
+    const ma_mm::Entry* e = ma_mm_runtime::find_entry(L, 1, why);
+    if (!e) { lua_pushboolean(L, false); lua_pushstring(L, why.c_str()); return 2; }
+    lua_newtable(L);
+    lua_pushinteger(L, e->num);            lua_setfield(L, -2, "num");
+    lua_pushstring(L, e->name);            lua_setfield(L, -2, "name");
+    lua_pushstring(L, e->info);            lua_setfield(L, -2, "source");
+    lua_pushnumber(L, e->x);               lua_setfield(L, -2, "x");
+    lua_pushnumber(L, e->y);               lua_setfield(L, -2, "y");
+    lua_pushnumber(L, e->z);               lua_setfield(L, -2, "z");
+    lua_pushinteger(L, e->sprite);         lua_setfield(L, -2, "sprite");
+    lua_pushnumber(L, e->radius);          lua_setfield(L, -2, "radius");
+    lua_newtable(L);
+    for (int i = 0; i < e->n; ++i) {
+        const ma_mm::Cond& c = e->conds[i];
+        lua_newtable(L);
+        lua_pushinteger(L, c.type); lua_setfield(L, -2, "type");
+        lua_pushstring(L, c.note ? c.note : ""); lua_setfield(L, -2, "note");
+        bool ok = true;
+        if (c.type == ma_mm::C_VAR) {
+            int v = ma_mm_runtime::script_var(c.var);
+            ok = ma_mm_runtime::cmp(v, c.op, c.val);
+            lua_pushinteger(L, c.var); lua_setfield(L, -2, "var");
+            lua_pushinteger(L, v);     lua_setfield(L, -2, "current");
+        } else if (c.type == ma_mm::C_DEFINED) {
+            ok = (FindPlayerPed() != NULL);
+        } else if (c.type == ma_mm::C_CONTROLLABLE) {
+            ok = Command<COMMAND_CAN_PLAYER_START_MISSION>(CWorld::PlayerInFocus) != 0;
+        } else if (c.type == ma_mm::C_VEHICLE) {
+            CPed* pl = FindPlayerPed();
+            ok = (pl && pl->m_pVehicle && pl->m_pVehicle->m_nModelIndex == (short)c.val);
+            lua_pushinteger(L, c.val); lua_setfield(L, -2, "model");
+            lua_pushinteger(L, (pl && pl->m_pVehicle) ? pl->m_pVehicle->m_nModelIndex : -1);
+            lua_setfield(L, -2, "current");
+        } else if (c.type == ma_mm::C_INCAR) {
+            CPed* pl = FindPlayerPed();
+            ok = (pl && pl->m_bInVehicle);
+        } else if (c.type == ma_mm::C_MONEY) {
+            int money = CWorld::Players[CWorld::PlayerInFocus].m_nMoney;
+            ok = (c.op == 0) ? money > c.val : ((c.op == 1) ? money < c.val : money == c.val);
+            lua_pushinteger(L, money); lua_setfield(L, -2, "current");
+        }
+        lua_pushboolean(L, c.type==ma_mm::C_POS || c.type==ma_mm::C_ZONE || c.type==ma_mm::C_OTHER ? true : ok);
+        lua_setfield(L, -2, "ok");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "conditions");
+    std::string fail;
+    lua_pushboolean(L, ma_mm_runtime::check_vars(*e, &fail));
+    lua_pushstring(L, fail.c_str());
+    return 3;
+}
+
+int remove_mission_marker(lua_State* L) {
+    std::lock_guard<std::recursive_mutex> g(g_lua_api_mx);
+    std::string why;
+    const ma_mm::Entry* e = ma_mm_runtime::find_entry(L, 1, why);
+    if (!e) { lua_pushboolean(L, false); lua_pushstring(L, why.c_str()); return 2; }
+    ma_mm_runtime::remove_active(e->num);
+    lua_pushboolean(L, true);
+    return 1;
+}
+
+// Кадровый сторож: вход в сферу -> запуск миссии, но только если условия
+// по-прежнему выполнены (как в original main.scm: if ... else_jump ... end_thread).
+void ma_mission_marker_tick() {
+    unsigned int onFlag = *(unsigned int*)0x978748; // индекс $ONMISSION из движка
+    if (CTheScripts::ScriptSpace[onFlag] != 0) return; // миссия уже идёт
+    CPed* p = FindPlayerPed();
+    if (!p) return;
+    CVector pos = p->GetPosition();
+    std::lock_guard<std::mutex> lk(ma_mm_runtime::mx);
+    for (auto it = ma_mm_runtime::active.begin(); it != ma_mm_runtime::active.end(); ++it) {
+        ma_mm_runtime::Active& a = it->second;
+        float dx = pos.x - a.x, dy = pos.y - a.y, dz = pos.z - a.z;
+        if (dx*dx + dy*dy + dz*dz > a.r*a.r) continue;
+        const ma_mm::Entry* e = NULL;
+        for (int i = 0; i < ma_mm::TABLE_N; ++i)
+            if (ma_mm::TABLE[i].num == a.num) { e = &ma_mm::TABLE[i]; break; }
+        if (!e || !ma_mm_runtime::check_vars(*e, NULL)) continue;
+        Command<COMMAND_REMOVE_BLIP>(a.blip);
+        Command<COMMAND_REMOVE_SPHERE>(a.sphere);
+        char b[120];
+        snprintf(b, sizeof(b), "маркер миссии %d: игрок вошёл в сферу, запуск start_mission %d", a.num, a.num);
+        writelog(b);
+        CTheScripts::ScriptSpace[onFlag] = 1; // $ONMISSION = 1, как в main.scm
+        Command<COMMAND_LOAD_AND_LAUNCH_MISSION_INTERNAL>(a.num);
+        ma_mm_runtime::active.erase(it);
+        return;
+    }
+}

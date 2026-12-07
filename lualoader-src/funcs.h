@@ -2980,3 +2980,189 @@ int get_m_player_pitch(lua_State* L); // получить игрок угол н
 int set_m_player_pitch(lua_State* L); // установить игрок угол наклона
 int get_m_player_yaw(lua_State* L); // получить игрок угол поворота
 int set_m_player_yaw(lua_State* L); // установить игрок угол поворота
+
+// (07.12) универсальный доступ к статистике (документ 06): все 91 поле CStats.
+int stat_address(lua_State* L);// адрес поля/элемента статистики по имени.
+int get_stat(lua_State* L);// получить статистику: get_stat("имя"[, индекс]).
+int set_stat(lua_State* L);// установить статистику: set_stat("имя", значение[, индекс]).
+
+// (07.12) именованные геттеры/сеттеры каждого поля статистики (документ 06).
+int get_stat_favorite_radio_station_list(lua_State* L);// получить: FavoriteRadioStationList
+int set_stat_favorite_radio_station_list(lua_State* L);// установить: FavoriteRadioStationList
+int get_stat_ab_sony_cds(lua_State* L);// получить: abSonyCDs
+int set_stat_ab_sony_cds(lua_State* L);// установить: abSonyCDs
+int get_stat_show_chase_stat_on_screen(lua_State* L);// получить: ShowChaseStatOnScreen
+int set_stat_show_chase_stat_on_screen(lua_State* L);// установить: ShowChaseStatOnScreen
+int get_stat_no_more_hurricanes(lua_State* L);// получить: NoMoreHurricanes
+int set_stat_no_more_hurricanes(lua_State* L);// установить: NoMoreHurricanes
+int get_stat_pamphlet_mission_passed(lua_State* L);// получить: PamphletMissionPassed
+int set_stat_pamphlet_mission_passed(lua_State* L);// установить: PamphletMissionPassed
+int get_stat_suburban_passed(lua_State* L);// получить: SuburbanPassed
+int set_stat_suburban_passed(lua_State* L);// установить: SuburbanPassed
+int get_stat_commercial_passed(lua_State* L);// получить: CommercialPassed
+int set_stat_commercial_passed(lua_State* L);// установить: CommercialPassed
+int get_stat_industrial_passed(lua_State* L);// получить: IndustrialPassed
+int set_stat_industrial_passed(lua_State* L);// установить: IndustrialPassed
+int get_stat_last_mission_passed_name(lua_State* L);// получить: LastMissionPassedName
+int set_stat_last_mission_passed_name(lua_State* L);// установить: LastMissionPassedName
+int get_stat_total_legitimate_kills(lua_State* L);// получить: TotalLegitimateKills
+int set_stat_total_legitimate_kills(lua_State* L);// установить: TotalLegitimateKills
+int get_stat_kills_since_last_checkpoint(lua_State* L);// получить: KillsSinceLastCheckpoint
+int set_stat_kills_since_last_checkpoint(lua_State* L);// установить: KillsSinceLastCheckpoint
+int get_stat_cheated_count(lua_State* L);// получить: CheatedCount
+int set_stat_cheated_count(lua_State* L);// установить: CheatedCount
+int get_stat_highest_chase_value(lua_State* L);// получить: HighestChaseValue
+int set_stat_highest_chase_value(lua_State* L);// установить: HighestChaseValue
+int get_stat_best_positions(lua_State* L);// получить: BestPositions
+int set_stat_best_positions(lua_State* L);// установить: BestPositions
+int get_stat_highest_scores(lua_State* L);// получить: HighestScores
+int set_stat_highest_scores(lua_State* L);// установить: HighestScores
+int get_stat_fastest_times(lua_State* L);// получить: FastestTimes
+int set_stat_fastest_times(lua_State* L);// установить: FastestTimes
+int set_stat_property_destroyed(lua_State* L);// установить: PropertyDestroyed
+int set_stat_auto_painting_budget(lua_State* L);// установить: AutoPaintingBudget
+int set_stat_property_budget(lua_State* L);// установить: PropertyBudget
+int get_stat_longest2_wheel_dist(lua_State* L);// получить: Longest2WheelDist
+int set_stat_longest2_wheel_dist(lua_State* L);// установить: Longest2WheelDist
+int set_stat_longest_stoppie_dist(lua_State* L);// установить: LongestStoppieDist
+int get_stat_longest2_wheel(lua_State* L);// получить: Longest2Wheel
+int set_stat_longest2_wheel(lua_State* L);// установить: Longest2Wheel
+int get_stat_longest_stoppie(lua_State* L);// получить: LongestStoppie
+int set_stat_longest_stoppie(lua_State* L);// установить: LongestStoppie
+int get_stat_longest_wheelie(lua_State* L);// получить: LongestWheelie
+int set_stat_longest_wheelie(lua_State* L);// установить: LongestWheelie
+int get_stat_property_owned(lua_State* L);// получить: PropertyOwned
+int set_stat_property_owned(lua_State* L);// установить: PropertyOwned
+int get_stat_blood_ring_time(lua_State* L);// получить: BloodRingTime
+int set_stat_blood_ring_time(lua_State* L);// установить: BloodRingTime
+int get_stat_blood_ring_kills(lua_State* L);// получить: BloodRingKills
+int set_stat_blood_ring_kills(lua_State* L);// установить: BloodRingKills
+int set_stat_num_property_owned(lua_State* L);// установить: NumPropertyOwned
+int set_stat_shooting_rank(lua_State* L);// установить: ShootingRank
+int get_stat_top_shooting_range_score(lua_State* L);// получить: TopShootingRangeScore
+int set_stat_top_shooting_range_score(lua_State* L);// установить: TopShootingRangeScore
+int set_stat_ice_cream_sold(lua_State* L);// установить: IceCreamSold
+int set_stat_garbage_pickups(lua_State* L);// установить: GarbagePickups
+int set_stat_pizzas_delivered(lua_State* L);// установить: PizzasDelivered
+int set_stat_assassinations(lua_State* L);// установить: Assassinations
+int set_stat_movie_stunts(lua_State* L);// установить: MovieStunts
+int set_stat_stores_knocked_off(lua_State* L);// установить: StoresKnockedOff
+int set_stat_loan_sharks(lua_State* L);// установить: LoanSharks
+int set_stat_fashion_budget(lua_State* L);// установить: FashionBudget
+int set_stat_weapon_budget(lua_State* L);// установить: WeaponBudget
+int set_stat_seagulls_killed(lua_State* L);// установить: SeagullsKilled
+int set_stat_times_drowned(lua_State* L);// установить: TimesDrowned
+int set_stat_flight_time(lua_State* L);// установить: FlightTime
+int get_stat_total_number_missions(lua_State* L);// получить: TotalNumberMissions
+int set_stat_total_number_missions(lua_State* L);// установить: TotalNumberMissions
+int get_stat_total_number_kill_frenzies(lua_State* L);// получить: TotalNumberKillFrenzies
+int set_stat_total_number_kill_frenzies(lua_State* L);// установить: TotalNumberKillFrenzies
+int get_stat_number_kill_frenzies_passed(lua_State* L);// получить: NumberKillFrenziesPassed
+int set_stat_number_kill_frenzies_passed(lua_State* L);// установить: NumberKillFrenziesPassed
+int get_stat_photos_taken(lua_State* L);// получить: PhotosTaken
+int set_stat_photos_taken(lua_State* L);// установить: PhotosTaken
+int get_stat_highest_level_fire_mission(lua_State* L);// получить: HighestLevelFireMission
+int set_stat_highest_level_fire_mission(lua_State* L);// установить: HighestLevelFireMission
+int get_stat_highest_level_ambulance_mission(lua_State* L);// получить: HighestLevelAmbulanceMission
+int set_stat_highest_level_ambulance_mission(lua_State* L);// установить: HighestLevelAmbulanceMission
+int get_stat_highest_level_vigilante_mission(lua_State* L);// получить: HighestLevelVigilanteMission
+int set_stat_highest_level_vigilante_mission(lua_State* L);// установить: HighestLevelVigilanteMission
+int get_stat_fires_extinguished(lua_State* L);// получить: FiresExtinguished
+int set_stat_fires_extinguished(lua_State* L);// установить: FiresExtinguished
+int get_stat_criminals_caught(lua_State* L);// получить: CriminalsCaught
+int set_stat_criminals_caught(lua_State* L);// установить: CriminalsCaught
+int get_stat_lives_saved_with_ambulance(lua_State* L);// получить: LivesSavedWithAmbulance
+int set_stat_lives_saved_with_ambulance(lua_State* L);// установить: LivesSavedWithAmbulance
+int get_stat_distance_travelled_by_plane(lua_State* L);// получить: DistanceTravelledByPlane
+int set_stat_distance_travelled_by_plane(lua_State* L);// установить: DistanceTravelledByPlane
+int get_stat_distance_travelled_by_helicoptor(lua_State* L);// получить: DistanceTravelledByHelicoptor
+int set_stat_distance_travelled_by_helicoptor(lua_State* L);// установить: DistanceTravelledByHelicoptor
+int get_stat_distance_travelled_by_golf_cart(lua_State* L);// получить: DistanceTravelledByGolfCart
+int set_stat_distance_travelled_by_golf_cart(lua_State* L);// установить: DistanceTravelledByGolfCart
+int get_stat_distance_travelled_by_boat(lua_State* L);// получить: DistanceTravelledByBoat
+int set_stat_distance_travelled_by_boat(lua_State* L);// установить: DistanceTravelledByBoat
+int get_stat_distance_travelled_by_bike(lua_State* L);// получить: DistanceTravelledByBike
+int set_stat_distance_travelled_by_bike(lua_State* L);// установить: DistanceTravelledByBike
+int get_stat_distance_travelled_by_car(lua_State* L);// получить: DistanceTravelledByCar
+int set_stat_distance_travelled_by_car(lua_State* L);// установить: DistanceTravelledByCar
+int get_stat_distance_travelled_on_foot(lua_State* L);// получить: DistanceTravelledOnFoot
+int set_stat_distance_travelled_on_foot(lua_State* L);// установить: DistanceTravelledOnFoot
+int get_stat_money_made_with_taxi(lua_State* L);// получить: MoneyMadeWithTaxi
+int set_stat_money_made_with_taxi(lua_State* L);// установить: MoneyMadeWithTaxi
+int get_stat_passengers_dropped_off_with_taxi(lua_State* L);// получить: PassengersDroppedOffWithTaxi
+int set_stat_passengers_dropped_off_with_taxi(lua_State* L);// установить: PassengersDroppedOffWithTaxi
+int get_stat_missions_passed(lua_State* L);// получить: MissionsPassed
+int set_stat_missions_passed(lua_State* L);// установить: MissionsPassed
+int get_stat_missions_given(lua_State* L);// получить: MissionsGiven
+int set_stat_missions_given(lua_State* L);// установить: MissionsGiven
+int get_stat_total_number_of_unique_jumps(lua_State* L);// получить: TotalNumberOfUniqueJumps
+int set_stat_total_number_of_unique_jumps(lua_State* L);// установить: TotalNumberOfUniqueJumps
+int get_stat_number_of_unique_jumps_found(lua_State* L);// получить: NumberOfUniqueJumpsFound
+int set_stat_number_of_unique_jumps_found(lua_State* L);// установить: NumberOfUniqueJumpsFound
+int get_stat_best_stunt_jump(lua_State* L);// получить: BestStuntJump
+int set_stat_best_stunt_jump(lua_State* L);// установить: BestStuntJump
+int get_stat_maximum_jump_spins(lua_State* L);// получить: MaximumJumpSpins
+int set_stat_maximum_jump_spins(lua_State* L);// установить: MaximumJumpSpins
+int get_stat_maximum_jump_flips(lua_State* L);// получить: MaximumJumpFlips
+int set_stat_maximum_jump_flips(lua_State* L);// установить: MaximumJumpFlips
+int get_stat_maximum_jump_height(lua_State* L);// получить: MaximumJumpHeight
+int set_stat_maximum_jump_height(lua_State* L);// установить: MaximumJumpHeight
+int get_stat_maximum_jump_distance(lua_State* L);// получить: MaximumJumpDistance
+int set_stat_maximum_jump_distance(lua_State* L);// установить: MaximumJumpDistance
+int get_stat_sprayings(lua_State* L);// получить: Sprayings
+int set_stat_sprayings(lua_State* L);// установить: Sprayings
+int get_stat_safe_house_visits(lua_State* L);// получить: SafeHouseVisits
+int set_stat_safe_house_visits(lua_State* L);// установить: SafeHouseVisits
+int get_stat_days_passed(lua_State* L);// получить: DaysPassed
+int set_stat_days_passed(lua_State* L);// установить: DaysPassed
+int get_stat_times_died(lua_State* L);// получить: TimesDied
+int set_stat_times_died(lua_State* L);// установить: TimesDied
+int get_stat_times_arrested(lua_State* L);// получить: TimesArrested
+int set_stat_times_arrested(lua_State* L);// установить: TimesArrested
+int get_stat_wanted_stars_evaded(lua_State* L);// получить: WantedStarsEvaded
+int set_stat_wanted_stars_evaded(lua_State* L);// установить: WantedStarsEvaded
+int get_stat_wanted_stars_attained(lua_State* L);// получить: WantedStarsAttained
+int set_stat_wanted_stars_attained(lua_State* L);// установить: WantedStarsAttained
+int get_stat_heads_popped(lua_State* L);// получить: HeadsPopped
+int set_stat_heads_popped(lua_State* L);// установить: HeadsPopped
+int get_stat_bullets_that_hit(lua_State* L);// получить: BulletsThatHit
+int set_stat_bullets_that_hit(lua_State* L);// установить: BulletsThatHit
+int get_stat_kgs_of_explosives_used(lua_State* L);// получить: KgsOfExplosivesUsed
+int set_stat_kgs_of_explosives_used(lua_State* L);// установить: KgsOfExplosivesUsed
+int get_stat_total_progress_in_game(lua_State* L);// получить: TotalProgressInGame
+int set_stat_total_progress_in_game(lua_State* L);// установить: TotalProgressInGame
+int get_stat_progress_made(lua_State* L);// получить: ProgressMade
+int set_stat_progress_made(lua_State* L);// установить: ProgressMade
+int get_stat_peds_killed_of_this_type(lua_State* L);// получить: PedsKilledOfThisType
+int set_stat_peds_killed_of_this_type(lua_State* L);// установить: PedsKilledOfThisType
+int get_stat_rounds_fired_by_player(lua_State* L);// получить: RoundsFiredByPlayer
+int set_stat_rounds_fired_by_player(lua_State* L);// установить: RoundsFiredByPlayer
+int get_stat_tyres_popped(lua_State* L);// получить: TyresPopped
+int set_stat_tyres_popped(lua_State* L);// установить: TyresPopped
+int get_stat_boats_exploded(lua_State* L);// получить: BoatsExploded
+int set_stat_boats_exploded(lua_State* L);// установить: BoatsExploded
+int get_stat_cars_exploded(lua_State* L);// получить: CarsExploded
+int set_stat_cars_exploded(lua_State* L);// установить: CarsExploded
+int get_stat_people_killed_by_others(lua_State* L);// получить: PeopleKilledByOthers
+int set_stat_people_killed_by_others(lua_State* L);// установить: PeopleKilledByOthers
+int get_stat_people_killed_by_player(lua_State* L);// получить: PeopleKilledByPlayer
+int set_stat_people_killed_by_player(lua_State* L);// установить: PeopleKilledByPlayer
+int get_stat_helis_destroyed(lua_State* L);// получить: HelisDestroyed
+int set_stat_helis_destroyed(lua_State* L);// установить: HelisDestroyed
+int set_stat_longest_wheelie_dist(lua_State* L);// установить: LongestWheelieDist
+
+// (07.12) сохранение/восстановление всего оружия педа.
+int save_weapons(lua_State* L);// сохранить всё оружие педа (слоты, патроны) в таблицу.
+int restore_weapons(lua_State* L);// вернуть оружие из таблицы save_weapons.
+int get_saved_weapons(lua_State* L);// получить сохранённый арсенал педа таблицей.
+int clear_saved_weapons(lua_State* L);// забыть сохранённый арсенал педа.
+
+// (07.12) интерьер (область отрисовки): 0 = улица, 1..18 = интерьеры.
+int get_interior(lua_State* L);// получить текущий интерьер.
+int set_interior(lua_State* L);// установить интерьер 0..18.
+
+// (07.12.2026) маркер оригинальной миссии со всеми условиями из data/main.txt.
+int mission_marker(lua_State* L);// создать значок+сферу, если выполнены условия; вернуть id.
+int mission_marker_info(lua_State* L);// таблица условий миссии и их состояние.
+int remove_mission_marker(lua_State* L);// убрать созданный маркер миссии.
+void ma_mission_marker_tick();// кадровый сторож входа в сферу (вызывается из plugin.cpp).
