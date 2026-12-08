@@ -37360,6 +37360,16 @@ static bool check_vars(const ma_mm::Entry& e, std::string* fail, bool strict_pos
             ok = (p && p->m_bInVehicle);
             if (fail && !ok) *fail = "игрок не в машине (00E0)";
             break;
+        case ma_mm::C_SAVEPOINT: // точка сохранения #PICKUPSAVE (-7) в заданной точке
+            ok = false;
+            for (int k = 0; k < 336; ++k) {
+                CPickup& pk = CPickups::aPickUps[k];
+                if (pk.bRemoved || pk.nModelId != -7) continue;
+                float dx = pk.vecPos.x - c.x, dy = pk.vecPos.y - c.y, dz = pk.vecPos.z - c.z;
+                if (dx*dx + dy*dy + dz*dz <= 9.0f) { ok = true; break; }
+            }
+            if (fail && !ok) *fail = "нет точки сохранения (#PICKUPSAVE) - недвижимость не куплена";
+            break;
         case ma_mm::C_MONEY: // Player.Money > N
             ok = CWorld::Players[CWorld::PlayerInFocus].m_nMoney > c.val;
             if (c.op == 1) ok = CWorld::Players[CWorld::PlayerInFocus].m_nMoney < c.val;
@@ -37476,6 +37486,14 @@ int mission_marker_info(lua_State* L) { // диагностика: какие у
         } else if (c.type == ma_mm::C_INCAR) {
             CPed* pl = FindPlayerPed();
             ok = (pl && pl->m_bInVehicle);
+        } else if (c.type == ma_mm::C_SAVEPOINT) {
+            ok = false;
+            for (int k = 0; k < 336; ++k) {
+                CPickup& pk = CPickups::aPickUps[k];
+                if (pk.bRemoved || pk.nModelId != -7) continue;
+                float dx = pk.vecPos.x - c.x, dy = pk.vecPos.y - c.y, dz = pk.vecPos.z - c.z;
+                if (dx*dx + dy*dy + dz*dz <= 9.0f) { ok = true; break; }
+            }
         } else if (c.type == ma_mm::C_MONEY) {
             int money = CWorld::Players[CWorld::PlayerInFocus].m_nMoney;
             ok = (c.op == 0) ? money > c.val : ((c.op == 1) ? money < c.val : money == c.val);
@@ -37504,6 +37522,197 @@ int remove_mission_marker(lua_State* L) {
 
 // Кадровый сторож: вход в сферу -> запуск миссии, но только если условия
 // по-прежнему выполнены (как в original main.scm: if ... else_jump ... end_thread).
+static void mm_set_var(int n, int v) {
+    if (n < 0) return;
+    if (n == 313) n = (int)*(unsigned int*)0x978748; // $ONMISSION из движка
+    unsigned int off = (unsigned int)n * 4;
+    if (off + 4 <= sizeof(CTheScripts::ScriptSpace)) *(int*)(&CTheScripts::ScriptSpace[off]) = v;
+}
+
+// ОДНА функция: активирует ВСЕ условия миссии и показывает её маркер на карте.
+// Аргументы: activate_mission("Death Row"[, 17]) или activate_mission(17).
+// Внутри: выставляет скриптовые переменные (пройденные миссии, остров, покупки,
+// двери), создаёт недостающую точку сохранения, снимает флаг $ONMISSION и
+// создаёт значок+сферу. После входа игрока в сферу миссия запускается сама.
+int activate_mission(lua_State* L) {
+    std::lock_guard<std::recursive_mutex> g(g_lua_api_mx);
+    // РОВНО ОДИН аргумент: имя ИЛИ номер миссии. Ничего не возвращаем.
+    int numArg = (lua_type(L, 1) == LUA_TNUMBER) ? (int)lua_tointeger(L, 1) : -1;
+    std::string why;
+    const ma_mm::Entry* e = NULL;
+    if (numArg >= 0) {
+        for (int i = 0; i < ma_mm::TABLE_N; ++i)
+            if (ma_mm::TABLE[i].num == numArg) { e = &ma_mm::TABLE[i]; break; }
+    }
+    if (!e) e = ma_mm_runtime::find_entry(L, 1, why);
+    if (!e) { writelog("activate_mission: нет такой миссии"); return 0; }
+
+    int changed = 0;
+    // 1) переменные из условий main.txt: сделать их «выполненными»
+    for (int i = 0; i < e->n; ++i) {
+        const ma_mm::Cond& c = e->conds[i];
+        if (c.type != ma_mm::C_VAR) continue;
+        int cur = ma_mm_runtime::script_var(c.var), want = cur;
+        switch (c.op) {
+        case 1: want = (c.val == 1) ? 0 : c.val - 1; break; // "$X != 1" -> 0
+        case 0: want = c.val; break;                        // "$X == 1"  -> 1
+        case 2: want = c.val + 1; break;
+        case 3: want = c.val - 1; break;
+        case 4: want = c.val; break;
+        case 5: want = c.val; break;
+        default: break;
+        }
+        if (cur != want) { mm_set_var(c.var, want); ++changed; }
+    }
+    // 2) МОСТЫ И БАРРИКАДЫ: приводим мир к состоянию «как после Phnom Penh '86».
+    // Источник - оригинальный main.scm: 13 - Phnom Penh '86.txt L2151-2169
+    // (все SWITCH_*_ROADS_ON) и SECURI L12118-12150 для барьеров гольф-клуба.
+    // Гольф-клуб: машинные path-узлы 189.8/230.3 и -38/84.3 НЕ включаем
+    // (SECURI держит их закрытыми, пока $236 == 0); пешеходные - включаем ниже.
+    // Барьеры -291/-283 не трогаем: они открываются только пока игрок
+    // в зоне GOLF1/GOLF2. $236 не меняется.
+    // Баррикаду-объект $1782 у -81.46 81.358 удаляем отдельно (см. ниже):
+    // тогда игрок может проехать, но автомобильного движения нет.
+    mm_set_var(446, 0);   // кэш SECURI в установленном моде
+    // 8 кубов машин из миссии 13 (плюс 3 барьера гольф-клуба из SECURI).
+    static const float carCubes[][6] = {
+        {175.0f, 236.1f, 0.0f, 161.0f, 242.4f, 30.0f},
+        {149.8f, 231.4f, 0.0f, 136.0f, 235.3f, 30.0f},
+        {63.4f, 188.6f, 0.0f, 49.4f, 189.7f, 30.0f},
+        {-214.6f, -948.8f, 0.0f, -258.7f, -920.6f, 30.0f},
+        {-787.8f, -519.4f, 10.0f, -657.5f, -475.2f, 20.0f},
+        {-99.8f, 1041.9f, 0.0f, -129.0f, 1097.4f, 30.0f},
+    };
+    for (const auto& c : carCubes)
+        Command<COMMAND_SWITCH_ROADS_ON>(c[0], c[1], c[2], c[3], c[4], c[5]);
+    // 5 пешеходных кубов из миссии 13.
+    static const float pedCubes[][6] = {
+        // мост гольф-клуба: пешеходное движение включаем (022A),
+        // автомобильное (01E7 для этих же кубов) - нет.
+        {189.8f, 230.3f, 0.0f, 248.0f, 258.5f, 30.0f},
+        {-38.0f, 84.3f, 0.0f, -102.3f, 95.1f, 30.0f},
+        {-214.6f, -948.8f, 0.0f, -258.7f, -920.6f, 30.0f},
+        {-787.8f, -519.4f, 10.0f, -657.5f, -475.2f, 20.0f},
+        {-99.8f, 1041.9f, 0.0f, -129.0f, 1097.4f, 30.0f},
+    };
+    for (const auto& c : pedCubes)
+        Command<COMMAND_SWITCH_PED_ROADS_ON>(c[0], c[1], c[2], c[3], c[4], c[5]);
+    // Барьеры на мостах - это ещё и ОБЪЕКТЫ. Phnom Penh '86 их удаляет:
+    // 0108: DELETE_OBJECT $1782/$1783/$1779/$1781/$1784
+    // (13 - Phnom Penh '86.txt L2158-2170; $1784 также удаляет миссия 11).
+    // Хендлы - глобальные переменные оригинального main.scm, позиция проверяется,
+    // чтобы в скрипте другой версии не удалить чужой объект.
+    struct BarrierObj { int var; float x, y, z; };
+    static const BarrierObj barrierObjs[] = {
+        // мост гольф-клуба: баррикаду убираем, но path-узлы НЕ включаем,
+        // поэтому игрок проедет, а автомобильного движения не будет.
+        {1782, -81.460f, 81.358f, 21.040f},
+        {1783, -242.671f, -935.667f, 16.198f},
+        {1779, -715.082f, -489.689f, 12.549f},
+        {1781, -97.300f, 1061.800f, 11.600f},
+        {1784, -266.496f, -1214.560f, 9.020f},
+    };
+    for (const auto& b : barrierObjs) {
+        int ref = ma_mm_runtime::script_var(b.var);
+        if (ref < 0) continue;
+        CObject* o = CPools::GetObject(ref);
+        if (o == NULL) continue;
+        CVector p = o->GetPosition();
+        if (fabs(p.x - b.x) > 3.0f || fabs(p.y - b.y) > 3.0f || fabs(p.z - b.z) > 4.0f) continue;
+        Command<COMMAND_DELETE_OBJECT>(ref);
+    }
+    // 3) деньги, если условие требует
+    for (int i = 0; i < e->n; ++i) {
+        const ma_mm::Cond& c = e->conds[i];
+        if (c.type == ma_mm::C_MONEY && CWorld::Players[CWorld::PlayerInFocus].m_nMoney <= c.val)
+            CWorld::Players[CWorld::PlayerInFocus].m_nMoney = c.val + 1;
+    }
+    // 4) точка сохранения (#PICKUPSAVE) из условий миссии, если она там есть.
+    //    426.03 -618.23 11.06 (main.txt L3360) - это Stardust Hotel (BEACH2),
+    //    НЕ киностудия; в таблице миссий эта проверка сейчас не используется.
+    for (int i = 0; i < e->n; ++i) {
+        const ma_mm::Cond& c = e->conds[i];
+        if (c.type != ma_mm::C_SAVEPOINT) continue;
+        bool have = false;
+        for (int k = 0; k < 336; ++k) {
+            CPickup& pk = CPickups::aPickUps[k];
+            if (pk.bRemoved || pk.nModelId != -7) continue;
+            float dx = pk.vecPos.x - c.x, dy = pk.vecPos.y - c.y, dz = pk.vecPos.z - c.z;
+            if (dx*dx + dy*dy + dz*dz <= 9.0f) { have = true; break; }
+        }
+        if (!have) {
+            int h = 0;
+            Command<COMMAND_CREATE_PICKUP>(-7, 3, c.x, c.y, c.z, &h);
+            ++changed;
+        }
+    }
+    // 5) снять флаг «миссия идёт» и вернуть управление
+    mm_set_var(313, 0);
+    CPed* pl = FindPlayerPed();
+    if (pl) Command<COMMAND_SET_PLAYER_CONTROL>(CWorld::PlayerInFocus, 1);
+
+    // 6) значок на карте + сфера (если уже был - не дублируем)
+    {
+        std::lock_guard<std::mutex> lk(ma_mm_runtime::mx);
+        if (ma_mm_runtime::active.count(e->num)) return 0; // маркер уже на карте
+    }
+    // Финальная проверка только скриптовых переменных - те, что мы выставили.
+    // Транспорт/зона остаются условиями входа в сферу, а не создания значка.
+    bool vars_ok = true;
+    for (int i = 0; i < e->n; ++i) {
+        const ma_mm::Cond& c = e->conds[i];
+        if (c.type == ma_mm::C_VAR &&
+            !ma_mm_runtime::cmp(ma_mm_runtime::script_var(c.var), c.op, c.val)) {
+            vars_ok = false;
+            char b[120];
+            snprintf(b, sizeof(b), "$%d не удалось выставить", c.var);
+            why = b;
+            break;
+        }
+    }
+    if (!vars_ok) { writelog(("activate_mission: " + why).c_str()); return 0; }
+    int blip = 0, sphere = 0;
+    float r = e->radius > 0.0f ? e->radius : 2.0f;
+    int sprite = e->sprite > 0 ? e->sprite : 7;
+    float z = e->z;
+    if (fabs(z) < 0.01f) z = CWorld::FindGroundZForCoord(e->x, e->y) + 1.0f;
+    Command<COMMAND_ADD_SPRITE_BLIP_FOR_CONTACT_POINT>(e->x, e->y, z, sprite, &blip);
+    Command<COMMAND_ADD_SPHERE>(e->x, e->y, z, r, &sphere);
+    {
+        std::lock_guard<std::mutex> lk(ma_mm_runtime::mx);
+        ma_mm_runtime::active[e->num] = ma_mm_runtime::Active{e->num, blip, sphere, e->x, e->y, z, r};
+    }
+    char msg[220];
+    snprintf(msg, sizeof(msg), "миссия %d (%s): активировано условий %d, маркер id=%d",
+             e->num, e->name, changed, blip);
+    writelog(msg);
+    (void)blip; (void)msg;
+    return 0; // функция ничего не возвращает
+}
+
+int mission_world_state(lua_State* L) {// реальные флаги мира (без выдумок)
+    std::lock_guard<std::recursive_mutex> g(g_lua_api_mx);
+    lua_newtable(L);
+    struct Pair { const char* name; int var; };
+    auto group = [&](const char* gname, const Pair* items, int n) {
+        lua_newtable(L);
+        for (int i = 0; i < n; ++i) {
+            lua_pushinteger(L, ma_mm_runtime::script_var(items[i].var));
+            lua_setfield(L, -2, items[i].name);
+        }
+        lua_setfield(L, -2, gname);
+    };
+    // $236 - реальный флаг: 1 после Phnom Penh '86 открывает мост (main.txt L9542).
+    { static const Pair a[] = {{"second_island", 236}}; group("bridges", a, 1); }
+    // Реальные «пройдено» флаги миссий (таблица символов CLEO).
+    { static const Pair a[] = {{"death_row_passed", 242}, {"four_iron_passed", 244},
+                               {"on_mission", 313}};
+      group("progress", a, 3); }
+    // НЕ выдаём за флаги: $261..264, $4, $5, $674..677 - это ХЕНДЛЫ объектов
+    // и пикапов (main.txt L55-58, create_object), а не «дверь открыта».
+    return 1;
+}
+
 void ma_mission_marker_tick() {
     unsigned int onFlag = *(unsigned int*)0x978748; // индекс $ONMISSION из движка
     if (CTheScripts::ScriptSpace[onFlag] != 0) return; // миссия уже идёт

@@ -3165,4 +3165,6 @@ int set_interior(lua_State* L);// установить интерьер 0..18.
 int mission_marker(lua_State* L);// создать значок+сферу, если выполнены условия; вернуть id.
 int mission_marker_info(lua_State* L);// таблица условий миссии и их состояние.
 int remove_mission_marker(lua_State* L);// убрать созданный маркер миссии.
+int activate_mission(lua_State* L);// 1 аргумент (имя или номер), ничего не возвращает: активировать условия и показать маркер.
+int mission_world_state(lua_State* L);// мосты, двери, активы, покупки, точки сохранения.
 void ma_mission_marker_tick();// кадровый сторож входа в сферу (вызывается из plugin.cpp).

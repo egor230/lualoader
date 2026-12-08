@@ -139,37 +139,13 @@ while true do wait()
 
   if Keypress("VK_B")
   then
-  -- Тест новых API: полный привод + электрический двигатель у авто игрока.
-  local inCar, car = incar(player)
-  if inCar and car ~= nil then
-    local okDrive = set_drive_type(car, "4")   -- 4 / 2 / "ALL" — полный привод
-    local okEng   = set_engine_type(car, "E")  -- E / 2 / "ELECTRIC" — электро
-    -- Звук меняем из функции: патчим таблицу aVehicleSettings в памяти,
-    -- handling.cfg не трогаем. 15 = SFX_BANK_GOLF_CART (электричка).
-    local okSnd   = set_car_sound_bank(car, 15)
-    -- B: медленная машина — макс. скорость 10 км/ч, ускорение 30 (как в handling.cfg)
-    local okSpd   = set_car_max_speed_cfg(car, 10)
-    local okAcc   = set_car_acceleration_cfg(car, 30)
-    local d, dName = get_drive_type(car)
-    local e, eName = get_engine_type(car)
-    local bank = get_car_sound_bank(car)
-    local spd = get_car_max_speed(car)
-    local acc = get_car_acceleration(car)
-    log_line(string.format("VK_B: drive=%s (%s) engine=%s (%s) soundBank=%s speed=%s accel=%s, set=%s/%s/%s/%s/%s",
-                           tostring(d), tostring(dName), tostring(e), tostring(eName),
-                           tostring(bank), tostring(spd), tostring(acc),
-                           tostring(okDrive), tostring(okEng), tostring(okSnd),
-                           tostring(okSpd), tostring(okAcc)))
-    printmessage("B: speed " .. tostring(spd) .. " accel " .. tostring(acc)
-                 .. " / " .. tostring(d) .. " / " .. tostring(e) .. " / bank " .. tostring(bank), 2500, 1)
+
     wait(300)  -- чтобы не срабатывало многократно, пока клавиша нажата
-  else
-    printmessage("not in car", 2000, 1)
-  end
-  --   local x, y, z = getpedcoordes(player)
+
+    local x, y, z = getpedcoordes(player)
   --   log_line(string.format("VK_B: игрок x=%.1f y=%.1f z=%.1f, создаю байк %d",
   --                          x, y, z, BIKE_MODEL))
-  --   local bike = Createcar(BIKE_MODEL, x, y, z + 1.0)
+    local bike = Createcar(BIKE_MODEL, x, y, z + 1.0)
   --   if bike ~= nil then
   --     putincar(player, bike)
   --     bridge_bike = bike

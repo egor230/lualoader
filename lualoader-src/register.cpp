@@ -3253,6 +3253,8 @@ lua_register(L, "set_interior", set_interior); // установить инте�
 	lua_register(L, "mission_marker", mission_marker); // маркер миссии только при выполненных условиях main.txt
 	lua_register(L, "mission_marker_info", mission_marker_info); // диагностика условий миссии
 	lua_register(L, "remove_mission_marker", remove_mission_marker); // убрать маркер миссии
+	lua_register(L, "mission_world_state", mission_world_state); // состояние мостов/дверей/недвижимости/сохранений
+	lua_register(L, "activate_mission", activate_mission); // активировать всё и показать маркер миссии
 return 0;
 };
 
